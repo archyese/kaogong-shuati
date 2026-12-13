@@ -6,7 +6,9 @@
  *  - 首帧前的主题由 Dockerfile 注入 index.html <head> 的内联脚本处理（防闪错色）
  *  - 本脚本负责：内嵌时屏蔽应用自带主题按钮（主题由外部统一控制），
  *    收到 tv:theme 后用与 TermVerse revealWorkspace 同款的圆形扩散动画切换
- *    （View Transitions API + circle clip-path，420ms ease-in-out，从视口中心扩散）
+ *  - 圆心与平台一致：同源可读父窗口 DOM，实时定位 TermVerse 的主题切换按钮，
+ *    把按钮中心映射为本 iframe 坐标系下的圆心（按钮在顶栏时为 iframe 上方，
+ *    圆从上边缘外扩进来，与平台动画视觉连续）；定位失败退回视口中心
  *  - 独立直开（非 iframe 且无 tv_theme 参数）时本脚本完全不介入，保持原生行为
  */
 (function () {
@@ -51,7 +53,29 @@
     try { localStorage.setItem('theme', next); } catch (e) { /* 隐私模式等 */ }
   }
 
-  /* ---- 圆形扩散动画（同 TermVerse 平台主题切换观感） ---- */
+  /* ---- 圆心：优先取 TermVerse 主题按钮在本 iframe 坐标系的位置 ---- */
+  function toggleOriginFromParent() {
+    try {
+      if (window.top === window.self) return null;
+      var pdoc = window.parent.document;
+      // AnimatedThemeToggler 的按钮：aria-label/title 两种状态两种文案，全部覆盖
+      var btn = pdoc.querySelector(
+        '[aria-label="切换浅色主题"],[aria-label="切换深色主题"],' +
+        '[title="切换浅色主题"],[title="切换深色主题"]'
+      );
+      if (!btn) return null;
+      var fe = window.frameElement;
+      if (!fe) return null;
+      var br = btn.getBoundingClientRect();
+      var fr = fe.getBoundingClientRect();
+      var x = br.left + br.width / 2 - fr.left;
+      var y = br.top + br.height / 2 - fr.top;
+      if (!isFinite(x) || !isFinite(y)) return null;
+      return { x: x, y: y };
+    } catch (e) { return null; } // 跨源/异常一律退回中心
+  }
+
+  /* ---- 圆形扩散动画（圆心=平台切换按钮位置，与 TermVerse revealWorkspace 同款） ---- */
   function revealFromCenter(next) {
     var root = document.documentElement;
     if (root.dataset.tvThemeVt === 'active') { applyThemeRaw(next); return; } // 上一次动画未结束
@@ -61,7 +85,8 @@
       typeof startVT === 'function'
     ) {
       var w = window.innerWidth, h = window.innerHeight;
-      var x = w / 2, y = h / 2;
+      var o = toggleOriginFromParent() || { x: w / 2, y: h / 2 };
+      var x = o.x, y = o.y; // y 可能为负（按钮在 iframe 上方顶栏）：圆从上边缘外扩
       var radius = Math.hypot(Math.max(x, w - x), Math.max(y, h - y)); // 覆盖全视口所需半径
       var px = (x / w) * 100 + '%';
       var py = (y / h) * 100 + '%';
