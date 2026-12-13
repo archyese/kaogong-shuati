@@ -184,6 +184,9 @@
     setTimeout(function () { requestAnimationFrame(watchdog); }, 800);
   }
   try { requestAnimationFrame(watchdog); } catch (e) {}
+  /* 隐藏期兜底定时对账: display:none 只停渲染不停定时器;
+   * MutationObserver 回调在无任务的隐藏 iframe 里可能悬着, 250ms 直读保证提前换好是确定的 */
+  try { setInterval(syncFromParent, 250); } catch (e) {}
 
   /* ---- 零可见错误态(同源 MutationObserver, 微任务时机=渲染前) ----
    *    1) 观察父窗口 <html> 的 data-theme: 主题一变(哪怕本 iframe 正被隐藏)
