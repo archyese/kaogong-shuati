@@ -171,6 +171,7 @@
    *    可见期间每 ~800ms 读父窗口 data-theme(同源直读), 不一致则无动画快照对齐 */
   function syncFromParent() {
     try {
+      if (document.documentElement.dataset.tvThemeVt === 'active') return; // 圆形动画进行中: 不抢写(防快照污染), 事后由看门狗收敛
       if (window.top === window.self) return;
       var t = window.parent.document.documentElement.getAttribute('data-theme');
       if ((t === 'dark' || t === 'light') && t !== currentTheme()) {
@@ -183,6 +184,25 @@
     setTimeout(function () { requestAnimationFrame(watchdog); }, 800);
   }
   try { requestAnimationFrame(watchdog); } catch (e) {}
+
+  /* ---- 零可见错误态(同源 MutationObserver, 微任务时机=渲染前) ----
+   *    1) 观察父窗口 <html> 的 data-theme: 主题一变(哪怕本 iframe 正被隐藏)
+   *       微任务立即对齐 —— 切回标签页时早已是正确主题, 不存在先旧后新的闪烁;
+   *    2) 观察本 iframe 的祖先元素 class/style/hidden: TermVerse 显示/隐藏 tab
+   *       改祖先属性, 回调在渲染前触发, 切回可见的第一帧前完成对齐 */
+  function observeParentDom() {
+    try {
+      if (window.top === window.self || typeof MutationObserver !== 'function') return;
+      var mo = new MutationObserver(function () { syncFromParent(); });
+      mo.observe(window.parent.document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+      var el = window.frameElement && window.frameElement.parentElement;
+      for (var i = 0; el && i < 6; i++) {
+        mo.observe(el, { attributes: true, attributeFilter: ['class', 'style', 'hidden'] });
+        el = el.parentElement;
+      }
+    } catch (e) { /* 跨源/异常: 只靠看门狗 */ }
+  }
+  observeParentDom();
 
   /* ---- 接收 TermVerse 的主题消息 ---- */
   window.addEventListener('message', function (ev) {
