@@ -1,0 +1,10 @@
+.git
+app/
+docs/
+icon-preview/
+ref-skills/
+node_modules
+cookie.txt
+.chrome-*
+out/
+tmp-*.mjs
