@@ -77,7 +77,7 @@
   }
 
   /* ---- 圆形扩散动画（圆心=平台切换按钮位置，与 TermVerse revealWorkspace 同款） ---- */
-  function revealFromCenter(next) {
+  function revealFromCenter(next, t0) {
     var root = document.documentElement;
     if (root.dataset.tvThemeVt === 'active') { applyThemeRaw(next); return; } // 上一次动画未结束
     var startVT = document.startViewTransition;
@@ -111,10 +111,29 @@
         tr.finished.then(cleanup, function () { cleanup(); apply(); });
         tr.ready.then(function () {
           if (root.dataset.tvThemeVt !== 'active') return;
-          root.animate(
+          var anim = root.animate(
             { clipPath: [clipFrom, clipTo] },
             { duration: 420, easing: 'ease-in-out', fill: 'forwards', pseudoElement: '::view-transition-new(root)' }
           );
+          /* 相位对齐：直接读父窗口正在跑的同款 view-transition 动画进度，
+           * 把本帧进度跳到与平台一致（两边快照就绪耗时的差异被完全抵消）；
+           * 读不到（跨源/平台未动画）则按本地已流逝时间-1帧兜底 */
+          try {
+            var pa = null;
+            if (window.parent && window.parent !== window.self) {
+              var list = window.parent.document.getAnimations();
+              for (var i = 0; i < list.length; i++) {
+                var tgt = list[i].effect && list[i].effect.target;
+                if (tgt && tgt.pseudoElement === '::view-transition-new(root)') { pa = list[i]; break; }
+              }
+            }
+            if (pa && typeof pa.currentTime === 'number' && pa.currentTime > 0) {
+              anim.currentTime = Math.min(pa.currentTime, 419);
+            } else if (t0) {
+              var lag = performance.now() - t0;
+              if (lag > 16) anim.currentTime = Math.min(lag - 16, 419);
+            }
+          } catch (e) { /* 对齐失败: 从头播, 只是慢一拍, 无功能影响 */ }
         }).catch(function () { /* ready 失败则退化为直接切换 */ });
       } catch (e) { cleanup(); apply(); }
     } else {
@@ -122,10 +141,10 @@
     }
   }
 
-  function setTheme(next, animate) {
+  function setTheme(next, animate, t0) {
     if (next !== 'dark' && next !== 'light') return;
     if (next === currentTheme()) return; // 与当前一致：不重复、不空放动画
-    if (animate) revealFromCenter(next);
+    if (animate) revealFromCenter(next, t0);
     else applyThemeRaw(next);
   }
 
@@ -138,7 +157,7 @@
    *    立刻开跑；随后 postMessage 到达时主题已在切换中/已切，setTheme 自然校准 ---- */
   function onParentVtStart() {
     try {
-      revealFromCenter(currentTheme() === 'dark' ? 'light' : 'dark');
+      revealFromCenter(currentTheme() === 'dark' ? 'light' : 'dark', performance.now());
     } catch (e) { /* iframe 已销毁等：静默 */ }
   }
   try {
@@ -157,6 +176,6 @@
     try {
       if (ev.source === window.self) return;
     } catch (e) { /* 跨源访问 source 可能抛异常，忽略检查 */ }
-    setTheme(next, true);
+    setTheme(next, true, performance.now());
   });
 })();
