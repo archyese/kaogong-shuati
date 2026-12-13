@@ -58,11 +58,12 @@
     try {
       if (window.top === window.self) return null;
       var pdoc = window.parent.document;
-      // AnimatedThemeToggler 的按钮：aria-label/title 两种状态两种文案，全部覆盖
+      // AnimatedThemeToggler 的按钮：aria-label/title 两种状态两种文案，精确匹配优先
       var btn = pdoc.querySelector(
         '[aria-label="切换浅色主题"],[aria-label="切换深色主题"],' +
         '[title="切换浅色主题"],[title="切换深色主题"]'
       );
+      if (!btn) btn = pdoc.querySelector('[aria-label*="主题"],[title*="主题"]'); // 文案变化时的兜底
       if (!btn) return null;
       var fe = window.frameElement;
       if (!fe) return null;
