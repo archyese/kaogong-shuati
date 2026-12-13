@@ -132,6 +132,21 @@
   /* ---- 启动兜底（正常已由 head 内联脚本在首帧前处理） ---- */
   if (q === 'dark' || q === 'light') setTheme(q, false);
 
+  /* ---- 与平台同帧起跑（消除断层）：TermVerse 的 revealWorkspace 在
+   *    startViewTransition 之前派发 workspace:theme-vt-start（父 window 上），
+   *    同源可听，比 postMessage 早 1-3 帧。收到即按「当前主题取反」预测目标
+   *    立刻开跑；随后 postMessage 到达时主题已在切换中/已切，setTheme 自然校准 ---- */
+  function onParentVtStart() {
+    try {
+      revealFromCenter(currentTheme() === 'dark' ? 'light' : 'dark');
+    } catch (e) { /* iframe 已销毁等：静默 */ }
+  }
+  try {
+    if (window.parent && window.parent !== window.self) {
+      window.parent.addEventListener('workspace:theme-vt-start', onParentVtStart);
+    }
+  } catch (e) { /* 跨源不可听：仅靠 postMessage 路径 */ }
+
   /* ---- 接收 TermVerse 的主题消息 ---- */
   window.addEventListener('message', function (ev) {
     var d = ev && ev.data;
