@@ -166,6 +166,24 @@
     }
   } catch (e) { /* 跨源不可听：仅靠 postMessage 路径 */ }
 
+  /* ---- 主题对齐看门狗：隐藏期(冻结/丢消息/重载旧参数)过后的补课 ----
+   *    rAF 链在 display:none/不可见时自动暂停, 恢复渲染的第一帧立即补查;
+   *    可见期间每 ~800ms 读父窗口 data-theme(同源直读), 不一致则无动画快照对齐 */
+  function syncFromParent() {
+    try {
+      if (window.top === window.self) return;
+      var t = window.parent.document.documentElement.getAttribute('data-theme');
+      if ((t === 'dark' || t === 'light') && t !== currentTheme()) {
+        applyThemeRaw(t); // 补课路径: 直接对齐, 不放动画(动画由事件/消息路径负责)
+      }
+    } catch (e) { /* 读不到: 保持现状 */ }
+  }
+  function watchdog() {
+    syncFromParent();
+    setTimeout(function () { requestAnimationFrame(watchdog); }, 800);
+  }
+  try { requestAnimationFrame(watchdog); } catch (e) {}
+
   /* ---- 接收 TermVerse 的主题消息 ---- */
   window.addEventListener('message', function (ev) {
     var d = ev && ev.data;
